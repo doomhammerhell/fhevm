@@ -52,3 +52,6 @@ test-harness = { path = "../test-harness" }
 [dev-dependencies.gw-listener]
 path = "."
 features = ["test_bypass_key_extraction"]
+
+[lints]
+workspace = true

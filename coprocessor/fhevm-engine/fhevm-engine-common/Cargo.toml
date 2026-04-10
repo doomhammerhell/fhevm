@@ -58,3 +58,6 @@ tonic-build = { workspace = true }
 [[bin]]
 name = "generate-keys"
 path = "src/bin/generate_keys.rs"
+
+[lints]
+workspace = true
