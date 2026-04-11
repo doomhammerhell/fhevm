@@ -23,12 +23,14 @@
 - [Encrypted inputs](inputs.md)
 - [Access Control List](acl/README.md)
   - [ACL examples](acl/acl_examples.md)
+  - [User decryption delegation](acl/delegation.md)
   - [Reorgs handling](acl/reorgs_handling.md)
 - [Logics](logics/README.md)
   - [Branching](logics/conditions.md)
   - [Dealing with branches and conditions](logics/loop.md)
   - [Error handling](logics/error_handling.md)
 - [Decryption](decryption/oracle.md)
+- [FHEVM API reference](functions.md)
 
 ## Development Guide
 

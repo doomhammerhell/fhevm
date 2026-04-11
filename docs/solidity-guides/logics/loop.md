@@ -53,8 +53,8 @@ function swapTokensForTokens(
   externalEuint32 encryptedAmountBIn,
   bytes calldata inputProof
 ) external {
-  euint32 encryptedAmountA = FHE.asEuint32(encryptedAmountAIn, inputProof); // even if amount is null, do a transfer to obfuscate trade direction
-  euint32 encryptedAmountB = FHE.asEuint32(encryptedAmountBIn, inputProof); // even if amount is null, do a transfer to obfuscate trade direction
+  euint32 encryptedAmountA = FHE.fromExternal(encryptedAmountAIn, inputProof); // even if amount is null, do a transfer to obfuscate trade direction
+  euint32 encryptedAmountB = FHE.fromExternal(encryptedAmountBIn, inputProof); // even if amount is null, do a transfer to obfuscate trade direction
 
   // send tokens from user to AMM contract
   FHE.allowTransient(encryptedAmountA, tokenA);
@@ -92,7 +92,7 @@ euint32 x;
 euint32[] encArray;
 
 function setXwithEncryptedIndex(externalEuint32 encryptedIndex, bytes calldata inputProof) public {
-    euint32 index = FHE.asEuint32(encryptedIndex, inputProof);
+    euint32 index = FHE.fromExternal(encryptedIndex, inputProof);
     for (uint32 i = 0; i < encArray.length; i++) {
         ebool isEqual = FHE.eq(index, i);
         x = FHE.select(isEqual, encArray[i], x);

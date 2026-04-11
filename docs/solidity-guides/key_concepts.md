@@ -58,5 +58,7 @@ fhevm enforces access control with a blockchain-based Access Control List (ACL):
 - **Persistent access**: `FHE.allow`, `FHE.allowThis` grants permanent permissions for ciphertexts.
 - **Transient access**: `FHE.allowTransient` provides temporary access for specific transactions.
 - **Validation**: `FHE.isSenderAllowed` ensures that only authorized entities can interact with ciphertexts.
+- **User decryption delegation**: `FHE.delegateUserDecryption` allows users to delegate decryption rights to another address for specific contracts.
+- **Account deny list**: `FHE.isAccountDenied` checks whether an account is blocked from interacting with encrypted values.
 
 For more information see [ACL](acl/README.md).
