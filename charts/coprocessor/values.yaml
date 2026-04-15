@@ -610,6 +610,7 @@ gwListener:
     getLogsPollInterval: 500ms
     getLogsBlockBatchSize: 100
     logLastProcessedEveryNumberOfUpdates: 50
+    driftRevertGracePeriod: 60s
 
   # Additional args appended after all template-injected and structured args.
   # Use for replay parameters, e.g.:
