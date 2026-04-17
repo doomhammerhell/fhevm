@@ -212,9 +212,6 @@ describe('Migration deploy tasks', function () {
       expect(await kmsGeneration.getActiveKeyId()).to.equal(activeKeyId);
       expect(await kmsGeneration.getActiveCrsId()).to.equal(activeCrsId);
 
-      // No pending requests after migration (all migrated items are marked done).
-      expect(await kmsGeneration.hasPendingKeyManagementRequest()).to.be.false;
-
       // Consensus tx senders should be registered for each migrated request.
       const keyTxSenders = await kmsGeneration.getConsensusTxSenders(activeKeyId);
       expect(keyTxSenders).to.deep.equal(consensusTxSenders);

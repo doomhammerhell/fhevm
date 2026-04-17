@@ -105,7 +105,6 @@ describe('Upgrades', function () {
     const expectInitialState = async (c: any) => {
       expect(await c.getActiveKeyId()).to.equal(0n);
       expect(await c.getActiveCrsId()).to.equal(0n);
-      expect(await c.hasPendingKeyManagementRequest()).to.equal(false);
     };
     await expectInitialState(kg);
     const kg2 = await upgrades.upgradeProxy(kg, factoryUpgraded);

@@ -283,12 +283,6 @@ interface IKMSGeneration {
     function abortCrsgen(uint256 crsId) external;
 
     /**
-     * @notice Whether there is a pending (unfinished) key management request.
-     * @return True if a request is pending.
-     */
-    function hasPendingKeyManagementRequest() external view returns (bool);
-
-    /**
      * @notice Get the parameters type used for the key generation.
      * @param keyId The ID of the key.
      * @return The parameters type used for the key generation.
