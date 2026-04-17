@@ -158,10 +158,7 @@ task('task:deployCanonicalEmptyUUPSProxies').setAction(async function (
   taskArguments: TaskArguments,
   { ethers, upgrades, run },
 ) {
-  // Ensure the addresses directory exists (may already be created by the common task on same run).
   ensureAddressesDirectoryExists();
-
-  // Compile the EmptyUUPS proxy contract if it has not been compiled in the common flow.
   await run('compile:specific', { contract: 'contracts/emptyProxy' });
 
   const privateKey = getRequiredEnvVar('DEPLOYER_PRIVATE_KEY');
