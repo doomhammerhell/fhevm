@@ -40,16 +40,16 @@ function readExistingHostEnv(): Record<string, string> {
 // All Host Contracts
 ////////////////////////////////////////////////////////////////////////////////
 
-task('task:deployAllHostContracts').setAction(async function (_, hre) {
+task('task:deployCommonHostContracts').setAction(async function (_, hre) {
   if (process.env.SOLIDITY_COVERAGE !== 'true') {
     await hre.run('clean');
   }
 
-  await hre.run('task:deployEmptyUUPSProxies');
+  await hre.run('task:deployCommonEmptyUUPSProxies');
   await hre.run('compile:specific', { contract: 'contracts/immutable' });
   await hre.run('task:deployPauserSet');
 
-  // The deployEmptyUUPSProxies task may have updated the contracts' addresses in `addresses/*.sol`.
+  // The deployEmptyUUPSProxies tasks may have updated the contracts' addresses in `addresses/*.sol`.
   // Thus, we must re-compile the contracts with these new addresses, otherwise the old ones will be
   // used.
   await hre.run('compile:specific', { contract: 'contracts' });
@@ -57,10 +57,28 @@ task('task:deployAllHostContracts').setAction(async function (_, hre) {
   await hre.run('task:deployACL');
   await hre.run('task:deployFHEVMExecutor');
   await hre.run('task:deployProtocolConfig');
-  await hre.run('task:deployKMSGeneration');
   await hre.run('task:deployKMSVerifier');
   await hre.run('task:deployInputVerifier');
   await hre.run('task:deployHCULimit');
+
+  console.log('Common host contracts deployment done!');
+});
+
+task('task:deployCanonicalHostContracts').setAction(async function (_, hre) {
+  await hre.run('task:deployCanonicalEmptyUUPSProxies');
+  // KMSGeneration reads its own address from the generated FHEVMHostAddresses.sol, so it must be
+  // recompiled after deployCanonicalEmptyUUPSProxies wrote kmsGenerationAdd.
+  await hre.run('compile:specific', { contract: 'contracts/KMSGeneration.sol' });
+
+  await hre.run('task:deployKMSGeneration');
+
+  console.log('Canonical host contracts deployment done!');
+});
+
+// Alias: keeps existing call sites working. Runs both as if the one chain were canonical.
+task('task:deployAllHostContracts').setAction(async function (_, hre) {
+  await hre.run('task:deployCommonHostContracts');
+  await hre.run('task:deployCanonicalHostContracts');
 
   console.log('Contract deployment done!');
 });
@@ -95,7 +113,10 @@ async function deployEmptyUUPS(ethers: HardhatEthersHelpers, upgrades: HardhatUp
   return UUPSEmptyAddress;
 }
 
-task('task:deployEmptyUUPSProxies').setAction(async function (taskArguments: TaskArguments, { ethers, upgrades, run }) {
+task('task:deployCommonEmptyUUPSProxies').setAction(async function (
+  taskArguments: TaskArguments,
+  { ethers, upgrades, run },
+) {
   // Compile the EmptyUUPS proxy contract for ACL
   await run('compile:specific', { contract: 'contracts/emptyProxyACL' });
 
@@ -131,6 +152,20 @@ task('task:deployEmptyUUPSProxies').setAction(async function (taskArguments: Tas
   // Set ProtocolConfig Address
   const protocolConfigAddress = await deployEmptyUUPS(ethers, upgrades, deployer);
   await run('task:setProtocolConfigAddress', { address: protocolConfigAddress });
+});
+
+task('task:deployCanonicalEmptyUUPSProxies').setAction(async function (
+  taskArguments: TaskArguments,
+  { ethers, upgrades, run },
+) {
+  // Ensure the addresses directory exists (may already be created by the common task on same run).
+  ensureAddressesDirectoryExists();
+
+  // Compile the EmptyUUPS proxy contract if it has not been compiled in the common flow.
+  await run('compile:specific', { contract: 'contracts/emptyProxy' });
+
+  const privateKey = getRequiredEnvVar('DEPLOYER_PRIVATE_KEY');
+  const deployer = new ethers.Wallet(privateKey).connect(ethers.provider);
 
   // Set KMSGeneration Address
   const kmsGenerationAddress = await deployEmptyUUPS(ethers, upgrades, deployer);
@@ -165,6 +200,12 @@ task('task:ensureMigrationProxyAddresses').setAction(async function (_, { ethers
     const proxyAddress = await deployEmptyUUPS(ethers, upgrades, deployer);
     await run(setterTask, { address: proxyAddress });
   }
+});
+
+// Alias: runs both variants. Kept so existing call sites continue working.
+task('task:deployEmptyUUPSProxies').setAction(async function (_, hre) {
+  await hre.run('task:deployCommonEmptyUUPSProxies');
+  await hre.run('task:deployCanonicalEmptyUUPSProxies');
 });
 
 ////////////////////////////////////////////////////////////////////////////////
