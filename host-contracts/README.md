@@ -157,3 +157,36 @@ against the canonical `ProtocolConfig` state during initialization.
 
 - `KMSVerifier.NewContextSet(uint256,address[],uint256)` -> `ProtocolConfig.NewKmsContext(uint256,KmsNode[],KmsThresholds)`
 - `KMSVerifier.KMSContextDestroyed(uint256)` -> `ProtocolConfig.KmsContextDestroyed(uint256)`
+
+## KMS Context Rotation Runbook (Canonical Host)
+
+`ProtocolConfig.defineNewKmsContext` has no on-chain guard against executing while a key
+management request is in flight on the canonical `KMSGeneration`. An on-chain check was
+considered and rejected because DAO proposals are permissionlessly executable once queued,
+so an execution-time re-check would not prevent conflicting requests. Coordination of
+keygen / CRS generation / context rotation is a **runbook responsibility**.
+
+### Before submitting a DAO proposal that triggers keygen, CRS gen, or context rotation
+
+Run the following off-chain checks against the canonical Ethereum `KMSGeneration` proxy:
+
+1. Read `keyCounter` and `isRequestDone[keyCounter]` from `KMSGeneration` storage. If
+   `keyCounter != KEY_COUNTER_BASE` and `isRequestDone[keyCounter] == false`, a keygen is
+   pending — DO NOT queue another keygen, CRS, or context rotation until that request
+   completes or is explicitly aborted via `abortKeygen(prepKeygenId)`.
+2. Read `crsCounter` and `isRequestDone[crsCounter]` from `KMSGeneration` storage. Same
+   rule applies for CRS generation requests.
+3. If a request is stuck and cannot be completed by the current KMS committee, the ACL
+   owner should first submit an `abortKeygen` / `abortCrsgen` proposal, wait for it to
+   execute, and then submit the new request.
+
+### Non-canonical host chains
+
+`KMSGeneration` is NOT deployed on non-canonical host chains. `ProtocolConfig` on
+non-canonical chains is a replica whose state is mirrored manually (Phase 1) or via
+LayerZero / LzRead (Phase 2) from the canonical chain. Operators mirroring a canonical
+rotation to non-canonical chains call `defineNewKmsContext` directly on each non-canonical
+`ProtocolConfig`, using the same `kmsNodes` and `thresholds` as the canonical rotation.
+
+No on-chain guard prevents a non-canonical replica from drifting if a mirror transaction is
+skipped. Operators are responsible for fan-out correctness.
