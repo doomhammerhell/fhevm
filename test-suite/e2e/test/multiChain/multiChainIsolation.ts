@@ -68,14 +68,15 @@ describe('Multi-Chain State Isolation', function () {
     });
 
     it('ProtocolConfig is deployed on every host chain', async function () {
-      const protocolConfigAddress = process.env.PROTOCOL_CONFIG_CONTRACT_ADDRESS;
-      expect(protocolConfigAddress, 'PROTOCOL_CONFIG_CONTRACT_ADDRESS must be set in the e2e env').to.match(
-        /^0x[0-9a-fA-F]{40}$/,
-      );
-
       for (const chain of this.chains) {
-        const code = await getProvider(chain).getCode(protocolConfigAddress!);
-        expect(code, `ProtocolConfig should be deployed on ${chain.rpcUrl}`).to.not.eq('0x');
+        expect(chain.protocolConfigAddress, `chain.protocolConfigAddress must be set for ${chain.rpcUrl}`).to.match(
+          /^0x[0-9a-fA-F]{40}$/,
+        );
+        const code = await getProvider(chain).getCode(chain.protocolConfigAddress);
+        expect(
+          code,
+          `ProtocolConfig should be deployed at ${chain.protocolConfigAddress} on ${chain.rpcUrl}`,
+        ).to.not.eq('0x');
       }
     });
   });
