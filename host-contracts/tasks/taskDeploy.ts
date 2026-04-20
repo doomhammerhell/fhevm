@@ -444,6 +444,24 @@ task('task:assertNoPendingKeyManagementRequest')
 
     const kmsGen = await hre.ethers.getContractAt('KMSGeneration', kmsGenAddress);
 
+    // Identity check: confirm the address is actually KMSGeneration. Without this, a wrong
+    // but code-bearing address (e.g. ProtocolConfig, KMSVerifier) would produce zero matching
+    // logs and report "no pending requests" — a false green. getVersion() reverts on contracts
+    // without the selector, and the prefix disambiguates between peer upgradeable contracts.
+    let version: string;
+    try {
+      version = await kmsGen.getVersion();
+    } catch (err) {
+      throw new Error(
+        `Contract at ${kmsGenAddress} does not expose getVersion(); it is not a KMSGeneration proxy. Re-check --address. (${String(err)})`,
+      );
+    }
+    if (!version.startsWith('KMSGeneration')) {
+      throw new Error(
+        `Contract at ${kmsGenAddress} reports version "${version}"; expected "KMSGeneration v…". Re-check --address.`,
+      );
+    }
+
     const [prepKeygen, activateKey, abortKeygen] = await Promise.all([
       kmsGen.queryFilter(kmsGen.filters.PrepKeygenRequest()),
       kmsGen.queryFilter(kmsGen.filters.ActivateKey()),
