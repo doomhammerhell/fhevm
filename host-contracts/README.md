@@ -168,15 +168,21 @@ keygen / CRS generation / context rotation is a **runbook responsibility**.
 
 ### Before submitting a DAO proposal that triggers keygen, CRS gen, or context rotation
 
-Run the off-chain pre-flight against the canonical Ethereum `KMSGeneration` proxy:
+Run the off-chain pre-flight against the canonical Ethereum `KMSGeneration` proxy. The task
+resolves the KMSGeneration address from `--address`, `KMS_GENERATION_CONTRACT_ADDRESS`, or
+`addresses/.env.host` (in that order), so it runs from a clean checkout:
 
 ```bash
-npx hardhat task:assertNoPendingKeyManagementRequest --network <network>
+npx hardhat task:assertNoPendingKeyManagementRequest \
+  --network <network> \
+  --address 0x<canonical-KMSGeneration-proxy>
 ```
 
 The task inspects emitted `PrepKeygenRequest` / `ActivateKey` / `AbortKeygen` events (and
 the CRS equivalents) and throws if any ceremony has started without a paired terminal event.
-DO NOT queue another keygen, CRS, or context rotation while it reports a pending request.
+It also throws if the configured address has no contract code on the selected network — a
+no-code response is not a pre-flight pass. DO NOT queue another keygen, CRS, or context
+rotation while it reports a pending request.
 
 If a request is stuck and cannot be completed by the current KMS committee, the ACL owner
 should first submit an `abortKeygen(prepKeygenId)` / `abortCrsgen(crsId)` proposal, wait for
