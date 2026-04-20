@@ -36,6 +36,30 @@ function readExistingHostEnv(): Record<string, string> {
   return readHostEnv();
 }
 
+// OZ upgrades' upgradeProxy sometimes returns before the upgradeToAndCall tx has been mined on
+// interval-mining networks. Poll a view that only the upgraded implementation answers to so the
+// task only returns once the new impl is observable on-chain.
+async function waitForUpgradeLanded(upgraded: { getCurrentKmsContextId?: () => Promise<bigint> }, contractLabel: string): Promise<void> {
+  if (!upgraded.getCurrentKmsContextId) {
+    return;
+  }
+  const attempts = 10;
+  const delayMs = 250;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      await upgraded.getCurrentKmsContextId();
+      return;
+    } catch {
+      if (attempt === attempts - 1) {
+        throw new Error(
+          `${contractLabel} upgrade did not land after ${(attempts * delayMs) / 1000}s of polling. The upgradeToAndCall tx may have reverted or the provider is not mining.`,
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // All Host Contracts
 ////////////////////////////////////////////////////////////////////////////////
@@ -66,10 +90,6 @@ task('task:deployCommonHostContracts').setAction(async function (_, hre) {
 
 task('task:deployCanonicalHostContracts').setAction(async function (_, hre) {
   await hre.run('task:deployCanonicalEmptyUUPSProxies');
-  // KMSGeneration reads its own address from the generated FHEVMHostAddresses.sol, so it must be
-  // recompiled after deployCanonicalEmptyUUPSProxies wrote kmsGenerationAdd.
-  await hre.run('compile:specific', { contract: 'contracts/KMSGeneration.sol' });
-
   await hre.run('task:deployKMSGeneration');
 
   console.log('Canonical host contracts deployment done!');
@@ -509,12 +529,17 @@ task('task:deployProtocolConfig')
     const initialKmsNodes = buildKmsNodes(taskArguments.useAddress);
     const thresholds = buildKmsThresholds();
 
-    await upgrades.upgradeProxy(proxy, newImplem, {
+    const upgraded = await upgrades.upgradeProxy(proxy, newImplem, {
       call: {
         fn: 'initializeFromEmptyProxy',
         args: [initialKmsNodes, thresholds],
       },
     });
+    // upgrades.upgradeProxy can return before the upgradeToAndCall tx is mined on interval-mining
+    // networks (e.g. anvil --block-time). Poll a state-dependent view so the task only returns
+    // once the new implementation is live, otherwise downstream tasks (assertProtocolConfigReady)
+    // hit a revert against the still-empty proxy.
+    await waitForUpgradeLanded(upgraded, 'ProtocolConfig');
     console.log('ProtocolConfig code set successfully at address:', proxyAddress);
   });
 
