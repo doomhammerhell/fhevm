@@ -416,6 +416,52 @@ task('task:assertProtocolConfigReady').setAction(async function (_, hre) {
   }
 });
 
+// Off-chain pre-flight replacing the removed on-chain hasPendingKeyManagementRequest guard.
+// A key/CRS request is pending iff more ?*Request events have fired than paired Activate/Abort events.
+// Event counts are authoritative because KMSGeneration emits exactly one of those terminal events
+// per completed or aborted ceremony.
+task('task:assertNoPendingKeyManagementRequest').setAction(async function (_, hre) {
+  const parsedEnv = readHostEnv();
+  const kmsGenAddress = parsedEnv.KMS_GENERATION_CONTRACT_ADDRESS;
+  if (!kmsGenAddress) {
+    throw new Error(
+      'KMS_GENERATION_CONTRACT_ADDRESS missing from addresses/.env.host. Nothing to check.',
+    );
+  }
+
+  const code = await hre.ethers.provider.getCode(kmsGenAddress);
+  if (code === '0x' || code.length === 2) {
+    console.log(`No KMSGeneration deployed at ${kmsGenAddress}. Skipping pending-request check.`);
+    return;
+  }
+
+  const kmsGen = await hre.ethers.getContractAt('KMSGeneration', kmsGenAddress);
+
+  const [prepKeygen, activateKey, abortKeygen] = await Promise.all([
+    kmsGen.queryFilter(kmsGen.filters.PrepKeygenRequest()),
+    kmsGen.queryFilter(kmsGen.filters.ActivateKey()),
+    kmsGen.queryFilter(kmsGen.filters.AbortKeygen()),
+  ]);
+  if (prepKeygen.length > activateKey.length + abortKeygen.length) {
+    throw new Error(
+      `Keygen pending on ${kmsGenAddress}: ${prepKeygen.length} requested, ${activateKey.length} activated, ${abortKeygen.length} aborted. Complete or abort before proposing a new key management request.`,
+    );
+  }
+
+  const [crsgenRequest, activateCrs, abortCrsgen] = await Promise.all([
+    kmsGen.queryFilter(kmsGen.filters.CrsgenRequest()),
+    kmsGen.queryFilter(kmsGen.filters.ActivateCrs()),
+    kmsGen.queryFilter(kmsGen.filters.AbortCrsgen()),
+  ]);
+  if (crsgenRequest.length > activateCrs.length + abortCrsgen.length) {
+    throw new Error(
+      `CRS generation pending on ${kmsGenAddress}: ${crsgenRequest.length} requested, ${activateCrs.length} activated, ${abortCrsgen.length} aborted. Complete or abort before proposing a new key management request.`,
+    );
+  }
+
+  console.log(`No pending key management requests on ${kmsGenAddress}.`);
+});
+
 ////////////////////////////////////////////////////////////////////////////////
 // ProtocolConfig
 ////////////////////////////////////////////////////////////////////////////////
