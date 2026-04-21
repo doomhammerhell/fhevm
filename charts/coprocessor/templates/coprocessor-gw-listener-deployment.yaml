@@ -70,7 +70,8 @@ spec:
             - --get-logs-poll-interval={{ .Values.gwListener.args.getLogsPollInterval }}
             - --get-logs-block-batch-size={{ .Values.gwListener.args.getLogsBlockBatchSize }}
             - --log-last-processed-every-number-of-updates={{ .Values.gwListener.args.logLastProcessedEveryNumberOfUpdates }}
-            - --drift-revert-grace-period={{ .Values.gwListener.args.driftRevertGracePeriod }}
+            - --drift-auto-revert-grace-period={{ .Values.gwListener.args.driftAutoRevertGracePeriod }}
+            - --drift-auto-revert-enabled={{ .Values.gwListener.args.driftAutoRevertEnabled }}
             {{- with .Values.gwListener.extraArgs }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
