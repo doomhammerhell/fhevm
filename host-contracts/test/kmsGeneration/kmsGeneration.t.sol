@@ -279,9 +279,13 @@ contract KMSGenerationTest is HostContractsDeployerTestUtils {
 
         prepKeygenId = PREP_KEYGEN_COUNTER_BASE + 1;
         keyId = KEY_COUNTER_BASE + 1;
+        assertEq(kmsGeneration.getKeyCounter(), keyId);
+        assertFalse(kmsGeneration.isRequestDone(keyId));
 
         _doPrepKeygenResponse(prepKeygenId, kmsPk0, kmsTxSender0);
+        assertFalse(kmsGeneration.isRequestDone(keyId));
         _doKeygenResponse(prepKeygenId, keyId, kmsPk0, kmsTxSender0);
+        assertTrue(kmsGeneration.isRequestDone(keyId));
     }
 
     /// @dev Run a full CRS cycle
@@ -290,7 +294,10 @@ contract KMSGenerationTest is HostContractsDeployerTestUtils {
         kmsGeneration.crsgenRequest(4096, IKMSGeneration.ParamsType.Default);
 
         crsId = CRS_COUNTER_BASE + 1;
+        assertEq(kmsGeneration.getCrsCounter(), crsId);
+        assertFalse(kmsGeneration.isRequestDone(crsId));
         _doCrsgenResponse(crsId, kmsPk0, kmsTxSender0);
+        assertTrue(kmsGeneration.isRequestDone(crsId));
     }
 
     function _defaultMigrationState(
@@ -376,6 +383,8 @@ contract KMSGenerationTest is HostContractsDeployerTestUtils {
         assertEq(kmsGeneration.getVersion(), "KMSGeneration v0.1.0");
         assertEq(kmsGeneration.getActiveKeyId(), 0);
         assertEq(kmsGeneration.getActiveCrsId(), 0);
+        assertEq(kmsGeneration.getKeyCounter(), KEY_COUNTER_BASE);
+        assertEq(kmsGeneration.getCrsCounter(), CRS_COUNTER_BASE);
     }
 
     function test_revertDoubleInitFromEmptyProxy() public {
@@ -783,10 +792,14 @@ contract KMSGenerationTest is HostContractsDeployerTestUtils {
         kmsGeneration.keygen(IKMSGeneration.ParamsType.Default);
 
         uint256 prepKeygenId = PREP_KEYGEN_COUNTER_BASE + 1;
+        uint256 keyId = KEY_COUNTER_BASE + 1;
         vm.expectEmit(true, true, true, true, address(kmsGeneration));
         emit IKMSGeneration.AbortKeygen(prepKeygenId);
         vm.prank(owner);
         kmsGeneration.abortKeygen(prepKeygenId);
+
+        assertTrue(kmsGeneration.isRequestDone(prepKeygenId));
+        assertTrue(kmsGeneration.isRequestDone(keyId));
     }
 
     function test_abortKeygenAfterPrepConsensus() public {
@@ -794,12 +807,17 @@ contract KMSGenerationTest is HostContractsDeployerTestUtils {
         kmsGeneration.keygen(IKMSGeneration.ParamsType.Default);
 
         uint256 prepKeygenId = PREP_KEYGEN_COUNTER_BASE + 1;
+        uint256 keyId = KEY_COUNTER_BASE + 1;
         _doPrepKeygenResponse(prepKeygenId, kmsPk0, kmsTxSender0);
+        assertFalse(kmsGeneration.isRequestDone(keyId));
 
         vm.expectEmit(true, true, true, true, address(kmsGeneration));
         emit IKMSGeneration.AbortKeygen(prepKeygenId);
         vm.prank(owner);
         kmsGeneration.abortKeygen(prepKeygenId);
+
+        assertTrue(kmsGeneration.isRequestDone(prepKeygenId));
+        assertTrue(kmsGeneration.isRequestDone(keyId));
 
         vm.prank(owner);
         kmsGeneration.keygen(IKMSGeneration.ParamsType.Test);
@@ -810,10 +828,13 @@ contract KMSGenerationTest is HostContractsDeployerTestUtils {
         kmsGeneration.crsgenRequest(4096, IKMSGeneration.ParamsType.Default);
 
         uint256 crsId = CRS_COUNTER_BASE + 1;
+        assertFalse(kmsGeneration.isRequestDone(crsId));
         vm.expectEmit(true, true, true, true, address(kmsGeneration));
         emit IKMSGeneration.AbortCrsgen(crsId);
         vm.prank(owner);
         kmsGeneration.abortCrsgen(crsId);
+
+        assertTrue(kmsGeneration.isRequestDone(crsId));
     }
 
     function test_revertAbortKeygenInvalidId() public {

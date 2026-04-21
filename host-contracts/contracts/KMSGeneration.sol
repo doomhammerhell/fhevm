@@ -582,6 +582,30 @@ contract KMSGeneration is IKMSGeneration, EIP712Upgradeable, UUPSUpgradeableEmpt
     }
 
     /**
+     * @notice See {IKMSGeneration-getKeyCounter}.
+     */
+    function getKeyCounter() external view virtual returns (uint256) {
+        KMSGenerationStorage storage $ = _getKMSGenerationStorage();
+        return $.keyCounter;
+    }
+
+    /**
+     * @notice See {IKMSGeneration-getCrsCounter}.
+     */
+    function getCrsCounter() external view virtual returns (uint256) {
+        KMSGenerationStorage storage $ = _getKMSGenerationStorage();
+        return $.crsCounter;
+    }
+
+    /**
+     * @notice See {IKMSGeneration-isRequestDone}.
+     */
+    function isRequestDone(uint256 requestId) external view virtual returns (bool) {
+        KMSGenerationStorage storage $ = _getKMSGenerationStorage();
+        return $.isRequestDone[requestId];
+    }
+
+    /**
      * @notice See {IKMSGeneration-getConsensusTxSenders}.
      * The returned list remains empty until the consensus is reached.
      */

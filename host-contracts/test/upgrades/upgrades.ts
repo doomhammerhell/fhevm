@@ -1,10 +1,9 @@
 import { expect } from 'chai';
-import dotenv from 'dotenv';
-import fs from 'fs';
 import { ethers, upgrades } from 'hardhat';
 
 import { ACL, ACLUpgradedExample, ProtocolConfig } from '../../types';
 import { getSigners, initSigners } from '../signers';
+import { buildProtocolConfigNodes, buildProtocolConfigThresholds, readHostAddress } from '../tasks/taskHelpers';
 
 async function deployEmptyProxy(factory: any) {
   return upgrades.deployProxy(factory, { initializer: 'initialize', kind: 'uups' });
@@ -47,36 +46,9 @@ describe('Upgrades', function () {
   it('deploy upgradeable ProtocolConfig', async function () {
     const factory = await ethers.getContractFactory('ProtocolConfig', this.signers.fred);
     const factoryUpgraded = await ethers.getContractFactory('ProtocolConfigUpgradedExample', this.signers.fred);
-    const nodes = [
-      {
-        txSenderAddress: '0x0000000000000000000000000000000000001111',
-        signerAddress: '0x0000000000000000000000000000000000002222',
-        ipAddress: '127.0.0.1',
-        storageUrl: 'https://s0.example.com',
-      },
-      {
-        txSenderAddress: '0x0000000000000000000000000000000000003333',
-        signerAddress: '0x0000000000000000000000000000000000004444',
-        ipAddress: '127.0.0.2',
-        storageUrl: 'https://s1.example.com',
-      },
-      {
-        txSenderAddress: '0x0000000000000000000000000000000000005555',
-        signerAddress: '0x0000000000000000000000000000000000006666',
-        ipAddress: '127.0.0.3',
-        storageUrl: 'https://s2.example.com',
-      },
-      {
-        txSenderAddress: '0x0000000000000000000000000000000000007777',
-        signerAddress: '0x0000000000000000000000000000000000008888',
-        ipAddress: '127.0.0.4',
-        storageUrl: 'https://s3.example.com',
-      },
-    ];
-    const thresholds = { publicDecryption: 1, userDecryption: 2, kmsGen: 3, mpc: 4 };
     const emptyUUPS = await deployEmptyProxy(this.emptyUUPSFactory);
     const pc = await upgrades.upgradeProxy(emptyUUPS, factory, {
-      call: { fn: 'initializeFromEmptyProxy', args: [nodes, thresholds] },
+      call: { fn: 'initializeFromEmptyProxy', args: [buildProtocolConfigNodes(), buildProtocolConfigThresholds()] },
     });
     await pc.waitForDeployment();
     expect(await pc.getVersion()).to.equal('ProtocolConfig v0.1.0');
@@ -116,9 +88,7 @@ describe('Upgrades', function () {
   it('deploy upgradeable KMSVerifier', async function () {
     const kmsFactory = await ethers.getContractFactory('contracts/KMSVerifier.sol:KMSVerifier', this.signers.fred);
     const kmsFactoryUpgraded = await ethers.getContractFactory('KMSVerifierUpgradedExample', this.signers.fred); // because account[5] is set in `.env to be owner of ACL/Host
-    const protocolConfigAddress = dotenv.parse(
-      fs.readFileSync('addresses/.env.host'),
-    ).PROTOCOL_CONFIG_CONTRACT_ADDRESS!;
+    const protocolConfigAddress = readHostAddress('PROTOCOL_CONFIG_CONTRACT_ADDRESS');
     const protocolConfig = (await ethers.getContractAt(
       'ProtocolConfig',
       protocolConfigAddress,
@@ -180,7 +150,7 @@ describe('Upgrades', function () {
   });
 
   it('original owner upgrades the original ACL and transfer ownership', async function () {
-    const origACLAdd = dotenv.parse(fs.readFileSync('addresses/.env.host')).ACL_CONTRACT_ADDRESS;
+    const origACLAdd = readHostAddress('ACL_CONTRACT_ADDRESS');
     const deployer = new ethers.Wallet(process.env.DEPLOYER_PRIVATE_KEY!).connect(ethers.provider);
     const acl = (await this.aclFactory.attach(origACLAdd, deployer)) as ACL;
     expect(await acl.getVersion()).to.equal('ACL v0.3.0');

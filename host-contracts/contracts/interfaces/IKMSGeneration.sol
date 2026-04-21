@@ -309,6 +309,29 @@ interface IKMSGeneration {
     function getActiveCrsId() external view returns (uint256);
 
     /**
+     * @notice Get the current key request counter.
+     * @dev Request IDs are type-tagged in the high byte.
+     * @return The current key request counter.
+     */
+    function getKeyCounter() external view returns (uint256);
+
+    /**
+     * @notice Get the current CRS request counter.
+     * @dev Request IDs are type-tagged in the high byte.
+     * @return The current CRS request counter.
+     */
+    function getCrsCounter() external view returns (uint256);
+
+    /**
+     * @notice Check whether a request has reached a terminal done state.
+     * @dev `requestId` may be a prep-keygen, keygen, or CRS request ID; all share the same
+     *      type-tagged request-ID space.
+     * @param requestId The ID of the request.
+     * @return Whether the request is done.
+     */
+    function isRequestDone(uint256 requestId) external view returns (bool);
+
+    /**
      * @notice Get the KMS transaction sender addresses that propagated valid signatures for a request.
      * @param requestId The ID of the request.
      * @return The KMS transaction sender addresses.

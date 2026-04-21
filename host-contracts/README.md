@@ -178,8 +178,11 @@ npx hardhat task:assertNoPendingKeyManagementRequest \
   --address 0x<canonical-KMSGeneration-proxy>
 ```
 
-The task inspects emitted `PrepKeygenRequest` / `ActivateKey` / `AbortKeygen` events (and
-the CRS equivalents) and throws if any ceremony has started without a paired terminal event.
+The task performs a view-based pre-flight against `KMSGeneration`: it checks `getVersion()`
+to confirm the address is really a `KMSGeneration` proxy, then reads `getKeyCounter()`,
+`getCrsCounter()`, and `isRequestDone(requestId)` to detect in-flight ceremonies. A key
+request is pending iff `keyCounter != KEY_COUNTER_BASE && !isRequestDone(keyCounter)`, and a
+CRS request is pending iff `crsCounter != CRS_COUNTER_BASE && !isRequestDone(crsCounter)`.
 It also throws if the configured address has no contract code on the selected network — a
 no-code response is not a pre-flight pass. DO NOT queue another keygen, CRS, or context
 rotation while it reports a pending request.

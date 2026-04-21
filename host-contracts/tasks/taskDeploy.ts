@@ -6,6 +6,7 @@ import { task, types } from 'hardhat/config';
 import type { HardhatEthersHelpers, HardhatRuntimeEnvironment, TaskArguments } from 'hardhat/types';
 import path from 'path';
 
+import { CRS_COUNTER_BASE, KEY_COUNTER_BASE } from './utils/kmsGenerationConstants';
 import { buildKMSGenerationMigrationStateFromEnv } from './utils/kmsGenerationMigrationEnv';
 import { getRequiredEnvVar } from './utils/loadVariables';
 
@@ -36,10 +37,56 @@ function readExistingHostEnv(): Record<string, string> {
   return readHostEnv();
 }
 
+function getReadOnlyContract(hre: HardhatRuntimeEnvironment, address: string, abi: string[]) {
+  return new hre.ethers.Contract(address, abi, hre.ethers.provider);
+}
+
+function formatError(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+async function assertContractIdentity(
+  hre: HardhatRuntimeEnvironment,
+  address: string,
+  versionPrefix: string,
+): Promise<void> {
+  const contract = getReadOnlyContract(hre, address, ['function getVersion() view returns (string)']);
+
+  let version: string;
+  try {
+    version = await contract.getVersion();
+  } catch (err) {
+    const code = await hre.ethers.provider.getCode(address);
+    if (code === '0x' || code.length === 2) {
+      throw new Error(`No ${versionPrefix} contract at ${address} on the selected network.`);
+    }
+    throw new Error(
+      `Contract at ${address} does not expose getVersion(); it is not a ${versionPrefix} proxy. (${formatError(err)})`,
+    );
+  }
+
+  if (!version.startsWith(versionPrefix)) {
+    throw new Error(`Contract at ${address} reports version "${version}"; expected "${versionPrefix} v…".`);
+  }
+}
+
+async function readView<T>(errorMessage: string, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (err) {
+    const wrapped = new Error(`${errorMessage} (${formatError(err)})`) as Error & { cause?: unknown };
+    wrapped.cause = err;
+    throw wrapped;
+  }
+}
+
 // OZ upgrades' upgradeProxy sometimes returns before the upgradeToAndCall tx has been mined on
 // interval-mining networks. Poll a view that only the upgraded implementation answers to so the
 // task only returns once the new impl is observable on-chain.
-async function waitForUpgradeLanded(upgraded: { getCurrentKmsContextId?: () => Promise<bigint> }, contractLabel: string): Promise<void> {
+async function waitForUpgradeLanded(
+  upgraded: { getCurrentKmsContextId?: () => Promise<bigint> },
+  contractLabel: string,
+): Promise<void> {
   if (!upgraded.getCurrentKmsContextId) {
     return;
   }
@@ -413,19 +460,22 @@ task('task:assertProtocolConfigReady').setAction(async function (_, hre) {
   const parsedEnv = readHostEnv();
   const protocolConfigAddress = parsedEnv.PROTOCOL_CONFIG_CONTRACT_ADDRESS;
 
-  const code = await hre.ethers.provider.getCode(protocolConfigAddress);
-  if (code === '0x' || code.length === 2) {
-    throw new Error(`Cannot deploy KMSVerifier: no ProtocolConfig contract deployed at ${protocolConfigAddress}.`);
+  try {
+    await assertContractIdentity(hre, protocolConfigAddress, 'ProtocolConfig');
+  } catch (err) {
+    throw new Error(`Cannot deploy KMSVerifier: ${formatError(err)}`);
   }
 
-  const protocolConfig = await hre.ethers.getContractAt('ProtocolConfig', protocolConfigAddress);
+  const protocolConfig = getReadOnlyContract(hre, protocolConfigAddress, [
+    'function getCurrentKmsContextId() view returns (uint256)',
+  ]);
 
   let currentKmsContextId: bigint;
   try {
     currentKmsContextId = await protocolConfig.getCurrentKmsContextId();
   } catch (err) {
     throw new Error(
-      `Cannot deploy KMSVerifier: ProtocolConfig at ${protocolConfigAddress} is not initialized (reading current context reverted: ${String(err)}).`,
+      `Cannot deploy KMSVerifier: ProtocolConfig at ${protocolConfigAddress} is not initialized (reading current context reverted: ${formatError(err)}).`,
     );
   }
 
@@ -438,113 +488,48 @@ task('task:assertProtocolConfigReady').setAction(async function (_, hre) {
 
 // Off-chain pre-flight replacing the removed on-chain hasPendingKeyManagementRequest guard.
 //
-// Directly reads KMSGeneration's ERC-7201 namespaced storage via eth_getStorageAt instead of
-// scanning events. Event scanning is unreliable on public RPCs (eth_getLogs block-range caps)
-// and brittle on short-block-time chains where the 10K-block window covers very little
-// wall-clock history. Storage reads are deterministic, single-call, and independent of both.
-//
-// A request is pending iff:
-//   $.keyCounter != KEY_COUNTER_BASE AND !$.isRequestDone[$.keyCounter]   (keygen branch)
-//   $.crsCounter != CRS_COUNTER_BASE AND !$.isRequestDone[$.crsCounter]   (CRS branch)
-//
-// Storage layout pins (KMSGeneration.sol):
-//
-//   bytes32 KMS_GENERATION_STORAGE_LOCATION =
-//       0x26fdaf8a2cb20d20b55e36218986905e534ee7a970dd2fa827946e4b7496db00;
-//
-//   struct KMSGenerationStorage {
-//       slot + 0  mapping kmsHasSignedForResponse
-//       slot + 1  mapping isRequestDone              <-- used here
-//       slot + 2  mapping consensusTxSenderAddresses
-//       slot + 3  mapping consensusDigest
-//       slot + 4  uint256 prepKeygenCounter
-//       slot + 5  uint256 keyCounter                 <-- used here
-//       slot + 6  mapping keygenIdPairs
-//       slot + 7  mapping keyDigests
-//       slot + 8  uint256 activeKeyId
-//       slot + 9  uint256 crsCounter                 <-- used here
-//       slot + 10 mapping crsMaxBitLength
-//       slot + 11 mapping crsDigests
-//       slot + 12 uint256 activeCrsId
-//       slot + 13 mapping requestParamsType
-//       slot + 14 mapping requestExtraData
-//   }
-//
-// These offsets are pinned because Zama's upgradeable-contract policy forbids reordering
-// existing storage fields. Any new field is appended, which does not affect these offsets.
-// If this policy ever relaxes, regenerate the storage layout via `forge inspect KMSGeneration
-// storage-layout` and update the offsets below.
-//
-// Counter-base constants (see KMSGeneration.sol):
-//   KEY_COUNTER_BASE = uint256(KEYGEN_REQUEST_TYPE)  << 248  = 0x04 << 248
-//   CRS_COUNTER_BASE = uint256(CRSGEN_REQUEST_TYPE)  << 248  = 0x05 << 248
-//
-// Address resolution order: --address flag, then KMS_GENERATION_CONTRACT_ADDRESS env var, then
-// addresses/.env.host. Lets operators run the task from a clean checkout without the generated
-// addresses file, which is the documented runbook invocation.
+// Uses minimal inline view ABIs so operators can run from a fresh checkout without compiled
+// artifacts. It also confirms the address is actually KMSGeneration, so a wrong code-bearing
+// address cannot silently return a false green.
 task('task:assertNoPendingKeyManagementRequest')
-  .addOptionalParam('address', 'KMSGeneration proxy address. Falls back to env var then addresses/.env.host.', undefined, types.string)
+  .addOptionalParam(
+    'address',
+    'KMSGeneration proxy address. Falls back to env var then addresses/.env.host.',
+    undefined,
+    types.string,
+  )
   .setAction(async function (taskArguments: TaskArguments, hre) {
     const kmsGenAddress: string | undefined =
-      taskArguments.address ?? process.env.KMS_GENERATION_CONTRACT_ADDRESS ?? readExistingHostEnv().KMS_GENERATION_CONTRACT_ADDRESS;
+      taskArguments.address ??
+      process.env.KMS_GENERATION_CONTRACT_ADDRESS ??
+      readExistingHostEnv().KMS_GENERATION_CONTRACT_ADDRESS;
     if (!kmsGenAddress) {
       throw new Error(
         'KMSGeneration address not resolved. Pass --address 0x…, or set KMS_GENERATION_CONTRACT_ADDRESS, or generate addresses/.env.host via a deploy task first.',
       );
     }
 
-    const code = await hre.ethers.provider.getCode(kmsGenAddress);
-    if (code === '0x') {
-      throw new Error(
-        `No KMSGeneration contract at ${kmsGenAddress} on the selected network. Verify --network matches the canonical host and the address is correct; a no-code response is not a pre-flight pass.`,
+    await assertContractIdentity(hre, kmsGenAddress, 'KMSGeneration');
+
+    const kmsGen = getReadOnlyContract(hre, kmsGenAddress, [
+      'function getKeyCounter() view returns (uint256)',
+      'function getCrsCounter() view returns (uint256)',
+      'function isRequestDone(uint256 requestId) view returns (bool)',
+    ]);
+    const readKmsStatusView = <T>(viewLabel: string, read: () => Promise<T>) =>
+      readView(
+        `Failed reading ${viewLabel} from KMSGeneration at ${kmsGenAddress}. Re-check the configured address and confirm this KMSGeneration version exposes ${viewLabel}.`,
+        read,
       );
-    }
 
-    // Identity check: confirm the address is actually KMSGeneration. Without this, a wrong
-    // but code-bearing address (e.g. ProtocolConfig, KMSVerifier) would read bytes from the
-    // wrong struct layout and silently return "no pending" — a false green. getVersion() reverts
-    // on contracts without the selector, and the prefix disambiguates peer upgradeable contracts.
-    // Uses a minimal ABI fragment so the task runs without compiled artifacts (operator pre-flight
-    // on a fresh checkout should not require a hardhat compile step).
-    const kmsGen = new hre.ethers.Contract(
-      kmsGenAddress,
-      ['function getVersion() view returns (string)'],
-      hre.ethers.provider,
-    );
-    let version: string;
-    try {
-      version = await kmsGen.getVersion();
-    } catch (err) {
-      throw new Error(
-        `Contract at ${kmsGenAddress} does not expose getVersion(); it is not a KMSGeneration proxy. Re-check --address. (${String(err)})`,
-      );
-    }
-    if (!version.startsWith('KMSGeneration')) {
-      throw new Error(
-        `Contract at ${kmsGenAddress} reports version "${version}"; expected "KMSGeneration v…". Re-check --address.`,
-      );
-    }
-
-    const BASE_SLOT = BigInt('0x26fdaf8a2cb20d20b55e36218986905e534ee7a970dd2fa827946e4b7496db00');
-    const IS_REQUEST_DONE_SLOT = BASE_SLOT + 1n;
-    const KEY_COUNTER_SLOT = BASE_SLOT + 5n;
-    const CRS_COUNTER_SLOT = BASE_SLOT + 9n;
-    const KEY_COUNTER_BASE = 4n << 248n;
-    const CRS_COUNTER_BASE = 5n << 248n;
-
-    const readStorage = async (slot: bigint): Promise<bigint> => {
-      const hex = await hre.ethers.provider.getStorage(kmsGenAddress, '0x' + slot.toString(16));
-      return BigInt(hex);
-    };
-
-    const isRequestDoneSlotFor = (id: bigint): bigint =>
-      BigInt(hre.ethers.keccak256(hre.ethers.AbiCoder.defaultAbiCoder().encode(['uint256', 'uint256'], [id, IS_REQUEST_DONE_SLOT])));
-
-    const [keyCounter, crsCounter] = await Promise.all([readStorage(KEY_COUNTER_SLOT), readStorage(CRS_COUNTER_SLOT)]);
+    const keyCounter = await readKmsStatusView('getKeyCounter()', () => kmsGen.getKeyCounter());
+    const crsCounter = await readKmsStatusView('getCrsCounter()', () => kmsGen.getCrsCounter());
 
     if (keyCounter !== KEY_COUNTER_BASE) {
-      const done = await readStorage(isRequestDoneSlotFor(keyCounter));
-      if (done === 0n) {
+      const done = await readKmsStatusView(`isRequestDone(${keyCounter.toString()})`, () =>
+        kmsGen.isRequestDone(keyCounter),
+      );
+      if (!done) {
         throw new Error(
           `Keygen pending on ${kmsGenAddress}: keyCounter=${keyCounter} has not completed (isRequestDone=false). Complete or abort before proposing a new key management request.`,
         );
@@ -552,8 +537,10 @@ task('task:assertNoPendingKeyManagementRequest')
     }
 
     if (crsCounter !== CRS_COUNTER_BASE) {
-      const done = await readStorage(isRequestDoneSlotFor(crsCounter));
-      if (done === 0n) {
+      const done = await readKmsStatusView(`isRequestDone(${crsCounter.toString()})`, () =>
+        kmsGen.isRequestDone(crsCounter),
+      );
+      if (!done) {
         throw new Error(
           `CRS generation pending on ${kmsGenAddress}: crsCounter=${crsCounter} has not completed (isRequestDone=false). Complete or abort before proposing a new key management request.`,
         );
