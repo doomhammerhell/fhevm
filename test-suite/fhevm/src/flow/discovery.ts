@@ -1,4 +1,4 @@
-import { requiresMultichainAclAddress } from "../compat/compat";
+import { requiresMultichainAclAddress, requiresProtocolConfigContractAddress } from "../compat/compat";
 import { PreflightError } from "../errors";
 import {
   DEFAULT_GATEWAY_RPC_PORT,
@@ -112,7 +112,7 @@ export const validateDiscovery = (state: Pick<State, "target" | "versions" | "di
     "KMS_VERIFIER_CONTRACT_ADDRESS",
     "INPUT_VERIFIER_CONTRACT_ADDRESS",
     "PAUSER_SET_CONTRACT_ADDRESS",
-    "PROTOCOL_CONFIG_CONTRACT_ADDRESS",
+    ...(requiresProtocolConfigContractAddress(state) ? ["PROTOCOL_CONFIG_CONTRACT_ADDRESS"] : []),
   ];
   for (const key of requiredGateway) {
     if (!discovery.gateway[key]) {
