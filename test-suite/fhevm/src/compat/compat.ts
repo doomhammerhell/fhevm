@@ -197,6 +197,12 @@ export const requiresProtocolConfigContractAddress = (state: CompatState) =>
 export const requiresKmsGenerationContractAddress = (state: CompatState) =>
   requiresModernHostAddressArtifacts(state);
 
+/** Detects when keygen bootstrap and runtime should use the host-chain KMSGeneration contract. */
+export const usesHostKmsGeneration = (state: CompatState) => requiresModernHostAddressArtifacts(state);
+
+/** Detects when gateway discovery/runtime must require the legacy gateway KMSGeneration address. */
+export const requiresGatewayKmsGenerationAddress = (state: CompatState) => !usesHostKmsGeneration(state);
+
 type BundleIncompatibility = { severity: "error"; code: string; message: string };
 
 /** Detects whether the resolved bundle supports multi-chain listener/database topology. */

@@ -6,10 +6,12 @@ import {
   MODERN_RELAYER_IMAGE_REPOSITORY,
   MODERN_RELAYER_MIGRATE_IMAGE_REPOSITORY,
   compatPolicyForState,
+  requiresGatewayKmsGenerationAddress,
   requiresKmsGenerationContractAddress,
   requiresLegacyKmsCoreConfig,
   requiresLegacyRelayerUrl,
   requiresProtocolConfigContractAddress,
+  usesHostKmsGeneration,
   validateBundleCompatibility,
 } from "./compat/compat";
 import { testDefaultScenario } from "./test-fixtures";
@@ -151,6 +153,8 @@ describe("compat", () => {
     };
     expect(requiresProtocolConfigContractAddress(state)).toBe(false);
     expect(requiresKmsGenerationContractAddress(state)).toBe(false);
+    expect(usesHostKmsGeneration(state)).toBe(false);
+    expect(requiresGatewayKmsGenerationAddress(state)).toBe(true);
   });
 
   test("requires ProtocolConfig and KMSGeneration host addresses on v0.13+ bundles", () => {
@@ -166,6 +170,8 @@ describe("compat", () => {
     };
     expect(requiresProtocolConfigContractAddress(state)).toBe(true);
     expect(requiresKmsGenerationContractAddress(state)).toBe(true);
+    expect(usesHostKmsGeneration(state)).toBe(true);
+    expect(requiresGatewayKmsGenerationAddress(state)).toBe(false);
   });
 
   test("requires modern host addresses when host-contracts is locally overridden", () => {
@@ -181,6 +187,8 @@ describe("compat", () => {
     };
     expect(requiresProtocolConfigContractAddress(state)).toBe(true);
     expect(requiresKmsGenerationContractAddress(state)).toBe(true);
+    expect(usesHostKmsGeneration(state)).toBe(true);
+    expect(requiresGatewayKmsGenerationAddress(state)).toBe(false);
   });
 
   test("routes semver relayer images to the legacy console registry", () => {

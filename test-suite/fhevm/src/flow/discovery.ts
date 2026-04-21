@@ -1,4 +1,8 @@
-import { requiresMultichainAclAddress, requiresProtocolConfigContractAddress } from "../compat/compat";
+import {
+  requiresGatewayKmsGenerationAddress,
+  requiresMultichainAclAddress,
+  requiresProtocolConfigContractAddress,
+} from "../compat/compat";
 import { PreflightError } from "../errors";
 import {
   DEFAULT_GATEWAY_RPC_PORT,
@@ -100,7 +104,7 @@ export const validateDiscovery = (state: Pick<State, "target" | "versions" | "di
   }
   const requiredGateway = [
     "GATEWAY_CONFIG_ADDRESS",
-    "KMS_GENERATION_ADDRESS",
+    ...(requiresGatewayKmsGenerationAddress(state) ? ["KMS_GENERATION_ADDRESS"] : []),
     "DECRYPTION_ADDRESS",
     "INPUT_VERIFICATION_ADDRESS",
     "CIPHERTEXT_COMMITS_ADDRESS",

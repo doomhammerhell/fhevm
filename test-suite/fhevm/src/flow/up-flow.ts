@@ -5,9 +5,11 @@
 import { ensureLockSnapshot, previewBundle, resolveBundle } from "../resolve/bundle-store";
 import {
   assertSupportedBundleScenario,
+  requiresGatewayKmsGenerationAddress,
   requiresKmsGenerationContractAddress,
   requiresMultichainAclAddress,
   requiresProtocolConfigContractAddress,
+  usesHostKmsGeneration,
   validateBundleCompatibility,
 } from "../compat/compat";
 import { driftDatabaseName } from "../drift";
@@ -529,7 +531,7 @@ export const runStep = async (state: State, step: StepName) => {
       await ensureGeneratedAddressFile(gatewayAddressesPath, "gateway-sc-deploy", [
         "GATEWAY_CONFIG_ADDRESS",
         "INPUT_VERIFICATION_ADDRESS",
-        "KMS_GENERATION_ADDRESS",
+        ...(requiresGatewayKmsGenerationAddress(state) ? ["KMS_GENERATION_ADDRESS"] : []),
         "CIPHERTEXT_COMMITS_ADDRESS",
         "DECRYPTION_ADDRESS",
       ]);
@@ -682,14 +684,18 @@ export const runStep = async (state: State, step: StepName) => {
         );
         await waitForContainer("gateway-sc-add-pausers", "complete");
       }
+      const useHostKms = usesHostKmsGeneration(state);
+      const bootstrapComponent = useHostKms ? "host-sc" : "gateway-sc";
+      const keygenService = useHostKms ? "host-sc-trigger-keygen" : "gateway-sc-trigger-keygen";
+      const crsgenService = useHostKms ? "host-sc-trigger-crsgen" : "gateway-sc-trigger-crsgen";
       await timed("[bootstrap] trigger-keygen", () =>
-        stepComposeTask("gateway-sc", state, ["gateway-sc-trigger-keygen"], { noDeps: true }),
+        stepComposeTask(bootstrapComponent, state, [keygenService], { noDeps: true }),
       );
-      await waitForContainer("gateway-sc-trigger-keygen", "complete");
+      await waitForContainer(keygenService, "complete");
       await timed("[bootstrap] trigger-crsgen", () =>
-        stepComposeTask("gateway-sc", state, ["gateway-sc-trigger-crsgen"], { noDeps: true }),
+        stepComposeTask(bootstrapComponent, state, [crsgenService], { noDeps: true }),
       );
-      await waitForContainer("gateway-sc-trigger-crsgen", "complete");
+      await waitForContainer(crsgenService, "complete");
       await timed("[bootstrap] wait-for-materials", () => waitForBootstrap(state));
       await generateRuntime(state, stackSpecForState(state));
       break;
