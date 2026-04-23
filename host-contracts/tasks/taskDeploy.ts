@@ -37,29 +37,32 @@ function readExistingHostEnv(): Record<string, string> {
   return readHostEnv();
 }
 
-function getReadOnlyContract(hre: HardhatRuntimeEnvironment, address: string, abi: string[]) {
-  return new hre.ethers.Contract(address, abi, hre.ethers.provider);
-}
-
 function formatError(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-async function assertContractIdentity(
+async function assertContractDeployed(hre: HardhatRuntimeEnvironment, address: string, label: string): Promise<void> {
+  const code = await hre.ethers.provider.getCode(address);
+  if (code === '0x') {
+    throw new Error(`No contract deployed at ${address} (expected ${label}) on the selected network.`);
+  }
+}
+
+async function assertContractMatchesVersionPrefix(
   hre: HardhatRuntimeEnvironment,
   address: string,
   versionPrefix: string,
 ): Promise<void> {
-  const contract = getReadOnlyContract(hre, address, ['function getVersion() view returns (string)']);
+  const contract = new hre.ethers.Contract(
+    address,
+    ['function getVersion() view returns (string)'],
+    hre.ethers.provider,
+  );
 
   let version: string;
   try {
     version = await contract.getVersion();
   } catch (err) {
-    const code = await hre.ethers.provider.getCode(address);
-    if (code === '0x' || code.length === 2) {
-      throw new Error(`No ${versionPrefix} contract at ${address} on the selected network.`);
-    }
     throw new Error(
       `Contract at ${address} does not expose getVersion(); it is not a ${versionPrefix} proxy. (${formatError(err)})`,
     );
@@ -84,17 +87,21 @@ async function readView<T>(errorMessage: string, read: () => Promise<T>): Promis
 // interval-mining networks. Poll a view that only the upgraded implementation answers to so the
 // task only returns once the new impl is observable on-chain.
 async function waitForUpgradeLanded(
-  upgraded: { getCurrentKmsContextId?: () => Promise<bigint> },
+  hre: HardhatRuntimeEnvironment,
+  upgraded: { getAddress(): Promise<string> },
   contractLabel: string,
 ): Promise<void> {
-  if (!upgraded.getCurrentKmsContextId) {
-    return;
-  }
+  const upgradedAddress = await upgraded.getAddress();
+  const contract = new hre.ethers.Contract(
+    upgradedAddress,
+    ['function getCurrentKmsContextId() view returns (uint256)'],
+    hre.ethers.provider,
+  );
   const attempts = 10;
   const delayMs = 250;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      await upgraded.getCurrentKmsContextId();
+      await contract.getCurrentKmsContextId();
       return;
     } catch {
       if (attempt === attempts - 1) {
@@ -461,14 +468,17 @@ task('task:assertProtocolConfigReady').setAction(async function (_, hre) {
   const protocolConfigAddress = parsedEnv.PROTOCOL_CONFIG_CONTRACT_ADDRESS;
 
   try {
-    await assertContractIdentity(hre, protocolConfigAddress, 'ProtocolConfig');
+    await assertContractDeployed(hre, protocolConfigAddress, 'ProtocolConfig');
+    await assertContractMatchesVersionPrefix(hre, protocolConfigAddress, 'ProtocolConfig');
   } catch (err) {
     throw new Error(`Cannot deploy KMSVerifier: ${formatError(err)}`);
   }
 
-  const protocolConfig = getReadOnlyContract(hre, protocolConfigAddress, [
-    'function getCurrentKmsContextId() view returns (uint256)',
-  ]);
+  const protocolConfig = new hre.ethers.Contract(
+    protocolConfigAddress,
+    ['function getCurrentKmsContextId() view returns (uint256)'],
+    hre.ethers.provider,
+  );
 
   let currentKmsContextId: bigint;
   try {
@@ -489,8 +499,8 @@ task('task:assertProtocolConfigReady').setAction(async function (_, hre) {
 // Off-chain pre-flight replacing the removed on-chain hasPendingKeyManagementRequest guard.
 //
 // Uses minimal inline view ABIs so operators can run from a fresh checkout without compiled
-// artifacts. It also confirms the address is actually KMSGeneration, so a wrong code-bearing
-// address cannot silently return a false green.
+// artifacts. It also confirms the address is actually KMSGeneration before reading the
+// request counters, so a wrong code-bearing address cannot silently return a false green.
 task('task:assertNoPendingKeyManagementRequest')
   .addOptionalParam(
     'address',
@@ -509,13 +519,18 @@ task('task:assertNoPendingKeyManagementRequest')
       );
     }
 
-    await assertContractIdentity(hre, kmsGenAddress, 'KMSGeneration');
+    await assertContractDeployed(hre, kmsGenAddress, 'KMSGeneration');
+    await assertContractMatchesVersionPrefix(hre, kmsGenAddress, 'KMSGeneration');
 
-    const kmsGen = getReadOnlyContract(hre, kmsGenAddress, [
-      'function getKeyCounter() view returns (uint256)',
-      'function getCrsCounter() view returns (uint256)',
-      'function isRequestDone(uint256 requestId) view returns (bool)',
-    ]);
+    const kmsGen = new hre.ethers.Contract(
+      kmsGenAddress,
+      [
+        'function getKeyCounter() view returns (uint256)',
+        'function getCrsCounter() view returns (uint256)',
+        'function isRequestDone(uint256 requestId) view returns (bool)',
+      ],
+      hre.ethers.provider,
+    );
     const readKmsStatusView = <T>(viewLabel: string, read: () => Promise<T>) =>
       readView(
         `Failed reading ${viewLabel} from KMSGeneration at ${kmsGenAddress}. Re-check the configured address and confirm this KMSGeneration version exposes ${viewLabel}.`,
@@ -561,7 +576,8 @@ task('task:deployProtocolConfig')
     true,
     types.boolean,
   )
-  .setAction(async function (taskArguments: TaskArguments, { ethers, upgrades }) {
+  .setAction(async function (taskArguments: TaskArguments, hre) {
+    const { ethers, upgrades } = hre;
     const privateKey = getRequiredEnvVar('DEPLOYER_PRIVATE_KEY');
     const deployer = new ethers.Wallet(privateKey).connect(ethers.provider);
     const currentImplementation = await ethers.getContractFactory('EmptyUUPSProxy', deployer);
@@ -582,7 +598,7 @@ task('task:deployProtocolConfig')
     // networks (e.g. anvil --block-time). Poll a state-dependent view so the task only returns
     // once the new implementation is live, otherwise downstream tasks (assertProtocolConfigReady)
     // hit a revert against the still-empty proxy.
-    await waitForUpgradeLanded(upgraded, 'ProtocolConfig');
+    await waitForUpgradeLanded(hre, upgraded, 'ProtocolConfig');
     console.log('ProtocolConfig code set successfully at address:', proxyAddress);
   });
 
