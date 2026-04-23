@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE kms_key_activation_events AS e\n        SET status = 'activated'\n        FROM host_chain_blocks_valid AS b\n        WHERE\n            e.status = 'ready'\n            AND e.chain_id = b.chain_id\n            AND e.block_hash = b.block_hash\n            AND b.block_status = 'finalized'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "f7b6e75291251896c948416b1474ca71113926f2ab8002c5d8c3ab990fccc864"
+}
