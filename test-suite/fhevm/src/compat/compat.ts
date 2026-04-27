@@ -190,6 +190,10 @@ export const requiresLegacyKmsCoreConfig = (state: Pick<CompatState, "versions">
 export const requiresLegacyRelayerUrl = (state: Pick<CompatState, "versions">) =>
   versionLt(state.versions.env.TEST_SUITE_VERSION ?? "", [0, 11, 0]);
 
+/** Detects when gateway deployment still emits a gateway-side KMSGeneration address. */
+export const requiresLegacyGatewayKmsGenerationAddress = (state: Pick<CompatState, "versions">) =>
+  versionLt(state.versions.env.GATEWAY_VERSION ?? "", [0, 12, 0], { unparsed: "modern" });
+
 /** Detects when contract tasks still expect the legacy internal PauserSet flag name. */
 const requiresLegacyPauserTaskFlag = (version: string) =>
   versionLt(version, [0, 12, 0], { unparsed: "modern" });
