@@ -72,6 +72,8 @@ spec:
             - --log-last-processed-every-number-of-updates={{ .Values.gwListener.args.logLastProcessedEveryNumberOfUpdates }}
             - --drift-auto-revert-grace-period={{ .Values.gwListener.args.driftAutoRevertGracePeriod }}
             - --drift-auto-revert-enabled={{ .Values.gwListener.args.driftAutoRevertEnabled }}
+            - --drift-auto-revert-max-recent-attempts={{ .Values.gwListener.args.driftAutoRevertMaxRecentAttempts }}
+            - --drift-auto-revert-recent-attempts-window={{ .Values.gwListener.args.driftAutoRevertRecentAttemptsWindow }}
             {{- with .Values.gwListener.extraArgs }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

@@ -612,6 +612,8 @@ gwListener:
     logLastProcessedEveryNumberOfUpdates: 50
     driftAutoRevertGracePeriod: 60s
     driftAutoRevertEnabled: false
+    driftAutoRevertMaxRecentAttempts: 2
+    driftAutoRevertRecentAttemptsWindow: 30m
 
   # Additional args appended after all template-injected and structured args.
   # Use for replay parameters, e.g.:
