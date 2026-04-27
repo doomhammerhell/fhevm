@@ -212,17 +212,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aes-prng"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "49cccd49cb7034d6ee7db9ac3549bb3fb38ff17179d93b726efb974cc9ddafa9"
-dependencies = [
- "aes",
- "byteorder",
- "rand 0.8.5",
-]
-
-[[package]]
 name = "ahash"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1822,7 +1811,7 @@ checksum = "55248b47b0caf0546f7988906588779981c43bb1bc9d0c44087278f80cdb44ba"
 [[package]]
 name = "bc2wrap"
 version = "2.0.1"
-source = "git+https://github.com/zama-ai/kms.git?rev=2996313fa7ccc4d49b06084468722f0b61b704ba#2996313fa7ccc4d49b06084468722f0b61b704ba"
+source = "git+https://github.com/zama-ai/kms.git?rev=c57f52fa7cce7b003814a06af3e66e5b244b0113#c57f52fa7cce7b003814a06af3e66e5b244b0113"
 dependencies = [
  "bincode 2.0.1",
  "serde",
@@ -3776,7 +3765,7 @@ dependencies = [
 [[package]]
 name = "kms-grpc"
 version = "0.13.20-0"
-source = "git+https://github.com/zama-ai/kms.git?rev=2996313fa7ccc4d49b06084468722f0b61b704ba#2996313fa7ccc4d49b06084468722f0b61b704ba"
+source = "git+https://github.com/zama-ai/kms.git?rev=c57f52fa7cce7b003814a06af3e66e5b244b0113#c57f52fa7cce7b003814a06af3e66e5b244b0113"
 dependencies = [
  "alloy-dyn-abi",
  "alloy-primitives",
@@ -6261,7 +6250,7 @@ dependencies = [
 [[package]]
 name = "threshold-hashing"
 version = "0.13.20-0"
-source = "git+https://github.com/zama-ai/kms.git?rev=2996313fa7ccc4d49b06084468722f0b61b704ba#2996313fa7ccc4d49b06084468722f0b61b704ba"
+source = "git+https://github.com/zama-ai/kms.git?rev=c57f52fa7cce7b003814a06af3e66e5b244b0113#c57f52fa7cce7b003814a06af3e66e5b244b0113"
 dependencies = [
  "anyhow",
  "bc2wrap",
@@ -6272,12 +6261,10 @@ dependencies = [
 [[package]]
 name = "threshold-types"
 version = "0.13.20-0"
-source = "git+https://github.com/zama-ai/kms.git?rev=2996313fa7ccc4d49b06084468722f0b61b704ba#2996313fa7ccc4d49b06084468722f0b61b704ba"
+source = "git+https://github.com/zama-ai/kms.git?rev=c57f52fa7cce7b003814a06af3e66e5b244b0113#c57f52fa7cce7b003814a06af3e66e5b244b0113"
 dependencies = [
- "aes-prng",
  "anyhow",
  "async-trait",
- "rand 0.8.5",
  "serde",
  "tfhe-versionable",
  "threshold-hashing",
