@@ -200,41 +200,166 @@ pub(crate) async fn cancel_orphaned_crs_activations(
 pub(crate) async fn activate_ready_key_activations(
     tx: &mut Transaction<'_, Postgres>,
 ) -> anyhow::Result<u64> {
-    let rows = sqlx::query!(
+    let to_activate = sqlx::query!(
         r#"
-        UPDATE kms_key_activation_events AS e
-        SET status = 'activated'
-        FROM host_chain_blocks_valid AS b
+        SELECT e.chain_id, e.block_hash, e.key_id
+        FROM kms_key_activation_events AS e
+        INNER JOIN host_chain_blocks_valid AS b
+            ON e.chain_id = b.chain_id
+            AND e.block_hash = b.block_hash
         WHERE
             e.status = 'ready'
-            AND e.chain_id = b.chain_id
-            AND e.block_hash = b.block_hash
             AND b.block_status = 'finalized'
+        FOR UPDATE OF e SKIP LOCKED
         "#
     )
-    .execute(tx.deref_mut())
+    .fetch_all(tx.deref_mut())
     .await?;
-    Ok(rows.rows_affected())
+
+    let mut done = 0;
+    for row in to_activate {
+        let chain_id = row.chain_id;
+        let block_hash = row.block_hash;
+        let key_id = row.key_id;
+
+        let update_result = sqlx::query!(
+            r#"
+            UPDATE keys AS k
+            SET
+                pks_key = COALESCE(e.key_content_public, k.pks_key),
+                sks_key = COALESCE(e.key_content_server, k.sks_key),
+                sns_pk = COALESCE(e.key_content_sns_server, k.sns_pk)
+            FROM kms_key_activation_events AS e
+            WHERE
+                e.chain_id = $1
+                AND e.block_hash = $2
+                AND k.key_id_gw = $3
+                AND e.key_id = k.key_id_gw
+            "#,
+            chain_id,
+            &block_hash,
+            &key_id
+        )
+        .execute(tx.deref_mut())
+        .await?;
+        if update_result.rows_affected() == 0 {
+            error!(
+                chain_id,
+                block_hash = ?block_hash,
+                key_id = ?key_id,
+                "Failed to update keys table with activated key content for activation"
+            );
+            continue;
+        }
+
+        let update_result = sqlx::query!(
+            r#"
+            UPDATE kms_key_activation_events AS e
+            SET status = 'activated'
+            WHERE
+                e.chain_id = $1
+                AND e.block_hash = $2
+                AND e.key_id = $3
+            "#,
+            chain_id,
+            &block_hash,
+            &key_id
+        )
+        .execute(tx.deref_mut())
+        .await?;
+        if update_result.rows_affected() == 0 {
+            error!(
+                chain_id,
+                block_hash = ?block_hash,
+                key_id = ?key_id,
+                "Failed to update key activation status to activated for ready activation"
+            );
+        } else {
+            done += 1;
+        }
+    }
+    Ok(done)
 }
 
 pub(crate) async fn activate_ready_crs_activations(
     tx: &mut Transaction<'_, Postgres>,
 ) -> anyhow::Result<u64> {
-    let rows = sqlx::query!(
+    let to_activate = sqlx::query!(
         r#"
-        UPDATE kms_crs_activation_events AS e
-        SET status = 'activated'
-        FROM host_chain_blocks_valid AS b
+        SELECT e.chain_id, e.block_hash, e.crs_id
+        FROM kms_crs_activation_events AS e
+        INNER JOIN host_chain_blocks_valid AS b
+            ON e.chain_id = b.chain_id
+            AND e.block_hash = b.block_hash
         WHERE
             e.status = 'ready'
-            AND e.chain_id = b.chain_id
-            AND e.block_hash = b.block_hash
             AND b.block_status = 'finalized'
+        FOR UPDATE OF e SKIP LOCKED
         "#
     )
-    .execute(tx.deref_mut())
+    .fetch_all(tx.deref_mut())
     .await?;
-    Ok(rows.rows_affected())
+
+    let mut done = 0;
+    for row in to_activate {
+        let chain_id = row.chain_id;
+        let block_hash = row.block_hash;
+        let crs_id = row.crs_id;
+
+        let update_result = sqlx::query!(
+            r#"
+            UPDATE crs AS c
+            SET crs = COALESCE(e.crs_content, c.crs)
+            FROM kms_crs_activation_events AS e
+            WHERE
+                e.chain_id = $1
+                AND e.block_hash = $2
+                AND c.crs_id = $3
+                AND e.crs_id = c.crs_id
+            "#,
+            chain_id,
+            &block_hash,
+            &crs_id
+        )
+        .execute(tx.deref_mut())
+        .await?;
+        if update_result.rows_affected() == 0 {
+            error!(
+                chain_id,
+                block_hash = ?block_hash,
+                crs_id = ?crs_id,
+                "Failed to update crs table with activated CRS content for activation"
+            );
+            continue;
+        }
+
+        let update_result = sqlx::query!(
+            r#"
+            UPDATE kms_crs_activation_events AS e
+            SET status = 'activated'
+            WHERE
+                e.chain_id = $1
+                AND e.block_hash = $2
+                AND e.crs_id = $3
+            "#,
+            chain_id,
+            &block_hash,
+            &crs_id
+        )
+        .execute(tx.deref_mut())
+        .await?;
+        if update_result.rows_affected() == 0 {
+            error!(
+                chain_id,
+                block_hash = ?block_hash,
+                crs_id = ?crs_id,
+                "Failed to update CRS activation status to activated for ready activation"
+            );
+        } else {
+            done += 1;
+        }
+    }
+    Ok(done)
 }
 
 pub(crate) async fn all_pending_key_activations_to_download(
