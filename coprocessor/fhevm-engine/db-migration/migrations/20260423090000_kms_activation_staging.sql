@@ -40,6 +40,7 @@ CREATE TABLE kms_crs_activation_events (
         CHECK (
             status IN (
                 'pending',
+                'ready',
                 'activated',
                 'cancelled',
                 'error'
