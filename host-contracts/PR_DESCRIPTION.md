@@ -268,5 +268,6 @@ For questions about this security fix:
 ---
 
 **Status:** READY FOR REVIEW  
+**PR:** [#2399](https://github.com/zama-ai/fhevm/pull/2399)  
 **Estimated Review Time:** 2-3 hours  
 **Risk Level:** LOW (security improvement)
